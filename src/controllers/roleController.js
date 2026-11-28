@@ -3,6 +3,7 @@ import { errorResponse } from "../utils/errorResponse.js";
 import { Role, MODULES, ACTIONS } from "../models/Role.js";
 import { canAssignPermissions } from "../utils/permissions.js";
 import { AuditLog } from "../models/AuditLog.js";
+import { getIO } from "../config/socket.js";
 async function listRoles(req, res, next) {
   try {
     const { businessId } = req.user;
@@ -113,6 +114,16 @@ async function updateRole(req, res, next) {
       { $set: { name, description, permissions, outletScope, outletIds } },
       { new: true }
     );
+
+    try {
+      getIO().to(`business:${businessId}`).emit("role:permissions-updated", {
+        roleId: role?._id?.toString(),
+        permissions: role?.permissions || []
+      });
+    } catch {
+      // Socket.IO may not be initialized in isolated test runs
+    }
+
     return successResponse({
       res: res,
 

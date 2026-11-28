@@ -1,5 +1,24 @@
 import { Role } from "../models/Role.js";
 
+export function mergePermissions(rolePerms = [], customPerms = []) {
+  const mergedMap = new Map();
+  for (const p of [...(rolePerms || []), ...(customPerms || [])]) {
+    if (!p?.module) continue;
+    if (!mergedMap.has(p.module)) {
+      mergedMap.set(p.module, new Set(p.actions || []));
+    } else {
+      for (const a of p.actions || []) {
+        mergedMap.get(p.module).add(a);
+      }
+    }
+  }
+  const result = [];
+  for (const [module, actionsSet] of mergedMap.entries()) {
+    result.push({ module, actions: Array.from(actionsSet) });
+  }
+  return result;
+}
+
 // Returns null to indicate 'full' (superadmin or owner-without-roleId)
 export async function getRequesterPermissions(req) {
   if (req.user?.role === "superadmin") return null;
@@ -12,28 +31,7 @@ export async function getRequesterPermissions(req) {
   const user = await User.findById(userId).populate("roleId").lean();
   if (!user) return [];
 
-  const rolePerms = user.roleId?.permissions || [];
-  const customPerms = user.customPermissions || [];
-  
-  // Merge them
-  const mergedMap = new Map();
-  const allPerms = [...rolePerms, ...customPerms];
-  
-  for (const p of allPerms) {
-    if (!mergedMap.has(p.module)) {
-      mergedMap.set(p.module, new Set(p.actions));
-    } else {
-      for (const a of p.actions) {
-        mergedMap.get(p.module).add(a);
-      }
-    }
-  }
-  
-  const result = [];
-  for (const [module, actionsSet] of mergedMap.entries()) {
-    result.push({ module, actions: Array.from(actionsSet) });
-  }
-  return result;
+  return mergePermissions(user.roleId?.permissions, user.customPermissions);
 }
 
 function normalizePerms(perms) {

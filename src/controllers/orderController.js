@@ -233,6 +233,18 @@ async function createOrder(req, res, next) {
 
     let invoiceNumber = null;
     if (generateGstInvoice) {
+      const { getRequesterPermissions } = await import("../utils/permissions.js");
+      const requesterPerms = await getRequesterPermissions(req);
+      if (requesterPerms !== null) {
+        const invPerm = requesterPerms.find((p) => p.module === "invoices");
+        if (!invPerm || !invPerm.actions.includes("create")) {
+          return errorResponse({
+            res,
+            statusCode: 403,
+            message: "Forbidden: missing invoices:create permission"
+          });
+        }
+      }
       const enabled = req.enabledFeatures || [];
       if (!enabled.includes("gst_invoices") && req.user?.role !== "superadmin") {
         return errorResponse({

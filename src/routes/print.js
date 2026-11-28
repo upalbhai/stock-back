@@ -6,11 +6,11 @@ import { rateLimit } from "../middlewares/rateLimiter/index.js";
 
 const printRouter = Router();
 
-// Requires auth + billing create permission (same as placing an order)
+// Requires auth + billing print permission
 printRouter.post(
   "/pos",
   requireAuth,
-  requirePermission("billing", "create"),
+  requirePermission("billing", "print"),
   rateLimit("print"),
   printToNetworkPrinter
 );

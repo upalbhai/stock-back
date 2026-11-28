@@ -151,6 +151,7 @@ async function buildAuthUserResponse(user, subscriptionOverrides = {}) {
     id: user._id,
     name: user.name,
     role: user.role,
+    roleId: user.roleId?._id || user.roleId || null,
     businessId: user.businessId,
     outletId: primaryOutletId,
     outletIds: resolvedOutletIds,

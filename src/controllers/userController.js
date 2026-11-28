@@ -10,9 +10,10 @@ import { Invite } from "../models/Invite.js";
 import { Role } from "../models/Role.js";
 import { AuditLog } from "../models/AuditLog.js";
 import { AgentProfile } from "../models/AgentProfile.js";
-import { canAssignPermissions } from "../utils/permissions.js";
+import { canAssignPermissions, mergePermissions } from "../utils/permissions.js";
 import mailer from "../utils/mailer.js";
 import { assertCanAddStaff } from "../utils/planLimits.js";
+import { getIO } from "../config/socket.js";
 
 async function listUsers(req, res, next) {
   try {
@@ -266,17 +267,45 @@ async function updateUser(req, res, next) {
       userQuery.businessId = businessId;
     }
 
-    const user = await User.findOneAndUpdate(
+    const shouldPushPermissions = ["role", "roleId", "customPermissions", "outletIds", "isActive"].some(
+      (k) => update[k] !== void 0
+    );
+
+    let query = User.findOneAndUpdate(
       userQuery,
       { $set: update },
       { new: true }
     ).select("-passwordHash -inviteToken");
+
+    if (shouldPushPermissions) {
+      query = query.populate("roleId", "permissions");
+    }
+
+    const user = await query;
 
     if (!user) return errorResponse({
       res: res,
       statusCode: 404,
       message: "User not found"
     });
+
+    if (shouldPushPermissions) {
+      try {
+        const mergedPermissions = mergePermissions(user.roleId?.permissions, user.customPermissions);
+        getIO().to(`user:${user._id}`).emit("user:permissions-updated", {
+          userId: user._id.toString(),
+          role: user.role,
+          roleId: user.roleId?._id?.toString() || null,
+          customPermissions: user.customPermissions || [],
+          permissions: mergedPermissions,
+          outletIds: (user.outletIds || []).map((id) => id.toString()),
+          isActive: user.isActive
+        });
+      } catch {
+        // Socket.IO may not be initialized in isolated test runs
+      }
+    }
+
     return successResponse({
       res: res,
 
@@ -306,6 +335,16 @@ async function deleteUser(req, res, next) {
       statusCode: 404,
       message: "User not found"
     });
+
+    try {
+      getIO().to(`user:${user._id}`).emit("user:permissions-updated", {
+        userId: user._id.toString(),
+        isActive: false
+      });
+    } catch {
+      // Socket.IO may not be initialized in isolated test runs
+    }
+
     return successResponse({
       res: res,
       message: "User deactivated"
