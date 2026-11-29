@@ -269,10 +269,17 @@ async function webhookHandler(req, res, next) {
     const { keySecret, webhookSecret } = await getRazorpayClient();
     const secret = webhookSecret || keySecret;
     const signature = req.headers["x-razorpay-signature"];
-    
-    // Validate webhook
-    const expectedSignature = crypto.createHmac("sha256", secret).update(JSON.stringify(req.body)).digest("hex");
-    if (expectedSignature !== signature) {
+    if (!secret || typeof signature !== "string" || !signature) {
+      return res.status(400).send("Missing signature or webhook secret");
+    }
+
+    const payload = req.rawBody && Buffer.isBuffer(req.rawBody)
+      ? req.rawBody
+      : Buffer.from(JSON.stringify(req.body));
+    const expectedSignature = crypto.createHmac("sha256", secret).update(payload).digest("hex");
+    const sigBuf = Buffer.from(signature, "utf8");
+    const expectedBuf = Buffer.from(expectedSignature, "utf8");
+    if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
       return res.status(400).send("Invalid signature");
     }
     

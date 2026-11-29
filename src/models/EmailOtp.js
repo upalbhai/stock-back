@@ -6,6 +6,7 @@ const emailOtpSchema = new Schema(
     type: { type: String, enum: ["login", "invite"], default: "login" },
     userId: { type: Schema.Types.ObjectId, ref: "User" },
     used: { type: Boolean, default: false },
+    attempts: { type: Number, default: 0 },
     expiresAt: { type: Date, required: true }
   },
   { timestamps: true }

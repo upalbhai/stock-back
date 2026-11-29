@@ -19,13 +19,21 @@ router.post("/register", registerAgent);
 // Protected routes (require auth)
 router.use(requireAuth);
 
-// Ensure the user is an agent (and approved)
-router.use((req, res, next) => {
-  if (req.user.role !== "agent") {
-    return res.status(403).json({ message: "Agent access required" });
+// Ensure the user is an active, approved agent
+router.use(async (req, res, next) => {
+  try {
+    if (req.user.role !== "agent") {
+      return res.status(403).json({ message: "Agent access required" });
+    }
+    const { User } = await import("../models/User.js");
+    const agent = await User.findById(req.user.userId).select("isActive status").lean();
+    if (!agent || !agent.isActive || agent.status !== "active") {
+      return res.status(403).json({ message: "Agent account is not active or pending approval" });
+    }
+    return next();
+  } catch (err) {
+    return next(err);
   }
-  // status check is ideally done at login or here, but we'll assume it's enforced
-  next();
 });
 
 router.get("/stats", getAgentStats);

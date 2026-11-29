@@ -174,7 +174,41 @@ function createToken(payload) {
   return jwt.sign(payload, env.JWT_SECRET, { expiresIn: "7d" });
 }
 function makeCode() {
-  return Math.floor(100000 + Math.random() * 900000).toString();
+  return crypto.randomInt(100000, 1000000).toString();
+}
+
+const MAX_OTP_ATTEMPTS = 5;
+
+async function verifyOtpCode(email, code, session) {
+  const normalizedEmail = email.toLowerCase();
+  const latestOtp = await EmailOtp.findOne({ email: normalizedEmail, used: false })
+    .sort({ createdAt: -1 })
+    .session(session);
+  if (!latestOtp) {
+    return { ok: false, statusCode: 400, message: "Invalid or expired code" };
+  }
+  if (new Date() > latestOtp.expiresAt) {
+    latestOtp.used = true;
+    await latestOtp.save({ session });
+    return { ok: false, statusCode: 410, message: "Code expired" };
+  }
+  if (latestOtp.code !== code) {
+    latestOtp.attempts = (latestOtp.attempts || 0) + 1;
+    if (latestOtp.attempts >= MAX_OTP_ATTEMPTS) {
+      latestOtp.used = true;
+    }
+    await latestOtp.save({ session });
+    return {
+      ok: false,
+      statusCode: latestOtp.used ? 429 : 400,
+      message: latestOtp.used
+        ? "Too many invalid attempts. Please request a new code."
+        : "Invalid code"
+    };
+  }
+  latestOtp.used = true;
+  await latestOtp.save({ session });
+  return { ok: true, otp: latestOtp };
 }
 
 async function createAndSendLoginOtp(email, session = null) {
@@ -275,7 +309,7 @@ async function register(req, res, next) {
       // Validate agent referral code if provided
       let referringAgent = null;
       if (agentCode && typeof agentCode === "string" && agentCode.trim()) {
-        const cleanCode = agentCode.trim();
+        const cleanCode = agentCode.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         const profile = await AgentProfile.findOne({
           agentCode: { $regex: new RegExp(`^${cleanCode}$`, "i") }
         }).session(session);
@@ -513,6 +547,15 @@ async function loginWithEmail(req, res, next) {
         message: "Invalid email or password"
       });
     }
+    if (user.status && user.status !== "active") {
+      return errorResponse({
+        res: res,
+        statusCode: 403,
+        message: user.status === "pending_approval"
+          ? "Your account is pending admin approval."
+          : "Your account has been suspended. Please contact support."
+      });
+    }
     if (!user.passwordHash) {
       return errorResponse({
         res: res,
@@ -733,23 +776,14 @@ async function verifyLoginOtp(req, res, next) {
           message: "Email and code are required"
         });
       }
-      const otp = await EmailOtp.findOne({ email: email.toLowerCase(), code, used: false }).session(session);
-      if (!otp) {
+      const otpResult = await verifyOtpCode(email, code, session);
+      if (!otpResult.ok) {
         return errorResponse({
           res: res,
-          statusCode: 400,
-          message: "Invalid code"
+          statusCode: otpResult.statusCode,
+          message: otpResult.message
         });
       }
-      if (new Date() > otp.expiresAt) {
-        return errorResponse({
-          res: res,
-          statusCode: 410,
-          message: "Code expired"
-        });
-      }
-      otp.used = true;
-      await otp.save({ session });
 
       const user = await User.findOne({ email: email.toLowerCase() }).populate("roleId").session(session);
       if (!user) {
@@ -773,10 +807,13 @@ async function verifyLoginOtp(req, res, next) {
         user.emailVerified = true;
         await user.save({ session });
       }
-      if (!user.isActive) {
-        return successResponse({
+      if (!user.isActive || (user.status && user.status !== "active")) {
+        return errorResponse({
           res: res,
-          message: "Email verified. Account awaiting activation."
+          statusCode: 403,
+          message: user.status === "pending_approval"
+            ? "Email verified. Account is awaiting admin approval."
+            : "Account is inactive or suspended."
         });
       }
 
@@ -872,23 +909,14 @@ async function resetPassword(req, res, next) {
   try {
     return await withTransaction(async (session) => {
       const { email, code, newPassword } = req.body;
-      const otp = await EmailOtp.findOne({ email: email.toLowerCase(), code, used: false }).session(session);
-      if (!otp) {
+      const otpResult = await verifyOtpCode(email, code, session);
+      if (!otpResult.ok) {
         return errorResponse({
           res: res,
-          statusCode: 400,
-          message: "Invalid or expired code"
+          statusCode: otpResult.statusCode,
+          message: otpResult.message
         });
       }
-      if (new Date() > otp.expiresAt) {
-        return errorResponse({
-          res: res,
-          statusCode: 410,
-          message: "Code expired"
-        });
-      }
-      otp.used = true;
-      await otp.save({ session });
 
       const user = await User.findOne({ email: email.toLowerCase() }).session(session);
       if (!user) {

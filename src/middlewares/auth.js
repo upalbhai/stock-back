@@ -94,19 +94,32 @@ async function validateSession(sessionId, res, next) {
 
     return next();
   } catch (err) {
-    // If session check fails (DB down, etc.), allow request through
-    // to avoid locking out users during transient DB issues
     console.error("Session validation error:", err.message);
-    return next();
+    return res.status(503).json({ message: "Unable to validate session. Please try again." });
   }
 }
 
 function requireSuperAdmin(req, res, next) {
-  requireAuth(req, res, () => {
-    if (req.user?.role !== "superadmin") {
-      return res.status(403).json({ message: "Super admin access required" });
+  requireAuth(req, res, async () => {
+    try {
+      if (req.user?.role !== "superadmin") {
+        return res.status(403).json({ message: "Super admin access required" });
+      }
+      const { User } = await import("../models/User.js");
+      const adminUser = await User.findById(req.user.userId)
+        .select("role isActive status customPermissions")
+        .lean();
+      if (!adminUser || !adminUser.isActive || adminUser.status !== "active" || adminUser.role !== "superadmin") {
+        return res.status(403).json({ message: "Super admin access required" });
+      }
+      if (Array.isArray(adminUser.customPermissions) && adminUser.customPermissions.length > 0) {
+        return res.status(403).json({ message: "Full super admin access required" });
+      }
+      return next();
+    } catch (err) {
+      console.error("Super admin verification error:", err.message);
+      return res.status(503).json({ message: "Unable to verify admin privileges" });
     }
-    return next();
   });
 }
 export {

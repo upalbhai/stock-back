@@ -292,36 +292,37 @@ export async function requestPayout(req, res, next) {
     const { AgentProfile } = await import("../models/AgentProfile.js");
     const { PayoutRequest } = await import("../models/PayoutRequest.js");
 
-    const profile = await AgentProfile.findOne({ userId: agentId });
-    if (!profile) {
-      return errorResponse({ res, statusCode: 404, message: "Profile not found" });
-    }
+    return await withTransaction(async (session) => {
+      const profile = await AgentProfile.findOne({ userId: agentId }).session(session);
+      if (!profile) {
+        return errorResponse({ res, statusCode: 404, message: "Profile not found" });
+      }
 
-    const wallet = profile.wallets.find(w => w.currency === currency);
-    if (!wallet) {
-      return errorResponse({ res, statusCode: 400, message: `No wallet found for currency ${currency}` });
-    }
+      const wallet = profile.wallets.find(w => w.currency === currency);
+      if (!wallet) {
+        return errorResponse({ res, statusCode: 400, message: `No wallet found for currency ${currency}` });
+      }
 
-    const existingRequests = await PayoutRequest.aggregate([
-      { $match: { agentId, currency, status: "pending" } },
-      { $group: { _id: null, total: { $sum: "$amount" } } }
-    ]);
-    const pendingRequestedAmount = existingRequests[0]?.total || 0;
+      const existingRequests = await PayoutRequest.aggregate([
+        { $match: { agentId: new mongoose.Types.ObjectId(agentId), currency, status: "pending" } },
+        { $group: { _id: null, total: { $sum: "$amount" } } }
+      ]).session(session);
+      const pendingRequestedAmount = existingRequests[0]?.total || 0;
 
-    const availableToRequest = wallet.pending - pendingRequestedAmount;
+      const availableToRequest = wallet.pending - pendingRequestedAmount;
 
-    if (availableToRequest < amount) {
-      return errorResponse({ res, statusCode: 400, message: `Insufficient pending balance. Available to request: ${availableToRequest}` });
-    }
+      if (availableToRequest < amount) {
+        return errorResponse({ res, statusCode: 400, message: `Insufficient pending balance. Available to request: ${availableToRequest}` });
+      }
 
-    // Create the payout request
-    const request = await PayoutRequest.create({
-      agentId,
-      currency,
-      amount
+      const [request] = await PayoutRequest.create([{
+        agentId,
+        currency,
+        amount
+      }], { session });
+
+      return successResponse({ res, statusCode: 201, message: "Payout request submitted successfully", data: request });
     });
-
-    return successResponse({ res, statusCode: 201, message: "Payout request submitted successfully", data: request });
   } catch (error) {
     next(error);
   }

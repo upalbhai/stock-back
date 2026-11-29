@@ -20,7 +20,7 @@ async function adminImpersonate(req, res, next) {
       role: targetUser.role,
       businessId: targetUser.businessId?.toString(),
       outletIds: targetUser.outletIds?.map((id) => id.toString()),
-      roleId: targetUser.roleId?.toString(),
+      roleId: targetUser.roleId?._id?.toString() || targetUser.roleId?.toString(),
       impersonating: true,
       originalAdminId: req.user?.userId
     }, env.JWT_SECRET, { expiresIn: "2h" });
