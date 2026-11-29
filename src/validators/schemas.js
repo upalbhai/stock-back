@@ -373,9 +373,25 @@ export const blogCreateSchema = z.object({
   seoDescription: z.string().trim().max(200).optional(),
   canonicalUrl: z.string().trim().url().optional().or(z.literal("")),
   ogImage: z.string().trim().optional(),
-  tags: z.array(z.string().trim()).optional(),
-  noindex: z.boolean().optional(),
-  authorId: z.string().trim().optional()
+  tags: z.preprocess((val) => {
+    if (typeof val === "string") {
+      try {
+        const parsed = JSON.parse(val);
+        if (Array.isArray(parsed)) return parsed;
+      } catch {
+        return val.split(",").map((s) => s.trim()).filter(Boolean);
+      }
+    }
+    return val;
+  }, z.array(z.string().trim()).optional()),
+  noindex: z.preprocess(
+    (val) => (val === "true" ? true : val === "false" ? false : val),
+    z.boolean().optional()
+  ),
+  authorId: z.preprocess(
+    (val) => (val && typeof val === "object" && "_id" in val ? String(val._id) : val),
+    z.string().trim().optional()
+  )
 }).passthrough();
 
 export const blogUpdateSchema = blogCreateSchema.partial().passthrough();

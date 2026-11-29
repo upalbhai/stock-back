@@ -158,12 +158,12 @@ adminRouter.post("/payout-requests/:id/process", rateLimit("admin"), processPayo
 
 // Blogs
 adminRouter.get("/blogs", rateLimit("admin"), requireBlogPermission("read"), getAdminBlogs);
-adminRouter.post("/blogs", rateLimit("admin"), requireBlogPermission("create"), validate(blogCreateSchema), createBlog);
+adminRouter.post("/blogs", rateLimit("admin"), requireBlogPermission("create"), blogImageUpload.single("image"), validate(blogCreateSchema), createBlog);
 // IMPORTANT: /blogs/upload must be before /blogs/:id to avoid route collision
-adminRouter.post("/blogs/upload", rateLimit("admin"), requireBlogPermission("update"), blogImageUpload.single("image"), uploadBlogImage);
+adminRouter.post("/blogs/upload", rateLimit("admin"), requireBlogPermission(["create", "update"]), blogImageUpload.single("image"), uploadBlogImage);
 // Gap #6: Single-post endpoint — registered before /:id sub-routes
 adminRouter.get("/blogs/:id", rateLimit("admin"), requireBlogPermission("read"), validate(idParamSchema, "params"), getAdminBlogById);
-adminRouter.patch("/blogs/:id", rateLimit("admin"), requireBlogPermission("update"), validate(idParamSchema, "params"), validate(blogUpdateSchema), updateBlog);
+adminRouter.patch("/blogs/:id", rateLimit("admin"), requireBlogPermission("update"), blogImageUpload.single("image"), validate(idParamSchema, "params"), validate(blogUpdateSchema), updateBlog);
 adminRouter.post("/blogs/:id/publish", rateLimit("admin"), requireBlogPermission("publish"), validate(idParamSchema, "params"), publishBlog);
 adminRouter.post("/blogs/:id/unpublish", rateLimit("admin"), requireBlogPermission("publish"), validate(idParamSchema, "params"), unpublishBlog);
 adminRouter.delete("/blogs/:id", rateLimit("admin"), requireBlogPermission("delete"), validate(idParamSchema, "params"), deleteBlog);

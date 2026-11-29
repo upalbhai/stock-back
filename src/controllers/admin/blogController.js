@@ -55,10 +55,15 @@ export const getAdminBlogs = async (req, res, next) => {
 // @desc    Create a new blog post (always creates as draft; use /publish to go live)
 export const createBlog = async (req, res, next) => {
   try {
-    const data = req.body;
+    const data = { ...req.body };
 
     // Gap #1: Never accept status on create — only /publish endpoint changes status
     delete data.status;
+    delete data._id;
+
+    if (req.file) {
+      data.coverImage = `/uploads/blog/${req.file.filename}`;
+    }
 
     // Gap #3: Sanitize HTML content to prevent XSS
     if (data.content) {
@@ -100,10 +105,20 @@ export const createBlog = async (req, res, next) => {
 export const updateBlog = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const data = req.body;
+    const data = { ...req.body };
 
-    // Gap #1: Strip status — only dedicated endpoints can change status
+    // Gap #1: Strip status and immutable metadata — only dedicated endpoints can change status
     delete data.status;
+    delete data._id;
+    delete data.createdAt;
+    delete data.updatedAt;
+    delete data.__v;
+    delete data.createdBy;
+    delete data.publishedAt;
+
+    if (req.file) {
+      data.coverImage = `/uploads/blog/${req.file.filename}`;
+    }
 
     // Gap #3: Sanitize HTML content to prevent XSS
     if (data.content) {

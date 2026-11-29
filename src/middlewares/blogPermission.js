@@ -24,16 +24,17 @@ export function requireBlogPermission(action) {
       }
 
       // Otherwise check customPermissions for module: "blogs"
+      const requiredActions = Array.isArray(action) ? action : [action];
       let hasPermission = false;
       if (user.customPermissions && user.customPermissions.length > 0) {
         const blogPerm = user.customPermissions.find((p) => p.module === "blogs");
-        if (blogPerm && blogPerm.actions.includes(action)) {
+        if (blogPerm && requiredActions.some((a) => blogPerm.actions.includes(a))) {
           hasPermission = true;
         }
       }
 
       if (!hasPermission) {
-        return res.status(403).json({ message: `Blog permission denied: requires blogs:${action}` });
+        return res.status(403).json({ message: `Blog permission denied: requires blogs:${requiredActions.join("|")}` });
       }
 
       return next();
