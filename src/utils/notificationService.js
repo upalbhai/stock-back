@@ -26,11 +26,23 @@ export async function notify({ businessId, recipientId, type, title, body, metad
 }
 
 /**
- * Bulk notify all active users in a business (optionally excluding a specific user).
+ * Bulk notify active users in a business (defaults to owners & managers, optionally excluding actor).
  */
-export async function notifyBusiness({ businessId, type, title, body, metadata, link, excludeUserId }) {
+export async function notifyBusiness({
+  businessId,
+  type,
+  title,
+  body,
+  metadata,
+  link,
+  excludeUserId,
+  roles = ["owner", "manager"]
+}) {
   try {
     const query = { businessId, isActive: true };
+    if (Array.isArray(roles) && roles.length > 0) {
+      query.role = { $in: roles };
+    }
     if (excludeUserId) {
       query._id = { $ne: excludeUserId };
     }
@@ -49,7 +61,7 @@ export async function notifyBusiness({ businessId, type, title, body, metadata, 
       link
     }));
     
-    const inserted = await Notification.insertMany(notifications);
+    const inserted = await Notification.insertMany(notifications, { ordered: false });
     
     inserted.forEach(notification => {
       emitToUser(notification.recipientId.toString(), "notification:new", notification);

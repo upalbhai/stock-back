@@ -473,16 +473,6 @@ async function createOrder(req, res, next) {
       .session(session)
       .lean();
 
-    notifyBusiness({
-      businessId,
-      type: "order_created",
-      title: "New Order Created",
-      body: `Order ${orderNumber} created for ${total}.`,
-      metadata: { orderId, orderNumber },
-      link: `/dashboard/orders/${orderId}`,
-      excludeUserId: userId
-    }).catch(console.error);
-
     return successResponse({
       res: res,
       statusCode: 201,
@@ -710,6 +700,16 @@ async function refundOrder(req, res, next) {
         ip: req.ip
       }).save({ session });
 
+      notifyBusiness({
+        businessId,
+        type: "order_refunded",
+        title: "Order Refunded",
+        body: `Order ${order.orderNumber} was refunded. Reason: ${reason || "N/A"}`,
+        metadata: { orderId: order._id, orderNumber: order.orderNumber },
+        link: "/dashboard/orders",
+        excludeUserId: userId
+      }).catch(console.error);
+
       return successResponse({ res, message: "Order refunded and stock restored" });
     });
   } catch (error) {
@@ -776,7 +776,7 @@ async function voidOrder(req, res, next) {
         title: "Order Voided",
         body: `Order ${order.orderNumber} was voided. Reason: ${reason || "N/A"}`,
         metadata: { orderId: order._id, orderNumber: order.orderNumber },
-        link: `/dashboard/orders/${order._id}`,
+        link: "/dashboard/orders",
         excludeUserId: userId
       }).catch(console.error);
 

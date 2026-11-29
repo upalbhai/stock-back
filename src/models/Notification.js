@@ -4,7 +4,7 @@ const notificationSchema = new Schema({
   businessId:  { type: Schema.Types.ObjectId, ref: "Business", required: true, index: true },
   recipientId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
   type:        { type: String, enum: [
-    "order_created", "order_voided", "low_stock",
+    "order_created", "order_voided", "order_refunded", "low_stock",
     "payment_received", "staff_invited", "chat_message", "system"
   ], required: true },
   title:       { type: String, required: true },
@@ -16,5 +16,6 @@ const notificationSchema = new Schema({
 }, { timestamps: true });
 
 notificationSchema.index({ recipientId: 1, isRead: 1, createdAt: -1 });
+notificationSchema.index({ createdAt: 1 }, { expireAfterSeconds: 30 * 24 * 60 * 60 });
 
 export const Notification = mongoose.models.Notification || mongoose.model("Notification", notificationSchema);
