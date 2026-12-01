@@ -75,6 +75,22 @@ export async function getRazorpayConfig() {
 }
 
 /**
+ * Retrieves AI (Gemini / LangChain) configuration from database.
+ */
+export async function getAiConfig() {
+  const settings = await getSystemSettings();
+  const cfg = settings.aiConfig || {};
+  const apiKey = cfg.apiKey || process.env.GEMINI_API_KEY || "";
+  return {
+    enabled: cfg.enabled !== false,
+    provider: (cfg.provider || "GEMINI").toUpperCase(),
+    apiKey,
+    model: cfg.model || process.env.GEMINI_MODEL || "gemini-2.5-flash",
+    isConfigured: Boolean(apiKey && apiKey.trim().length > 0)
+  };
+}
+
+/**
  * Ensures system settings document exists and migrates any existing environment keys
  * into the database on startup if database has not yet been populated.
  */

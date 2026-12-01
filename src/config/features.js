@@ -60,6 +60,12 @@ export const FEATURES = {
     label: "Order History",
     group: "billing",
     description: "View and reprint past bills"
+  },
+  ai_assistant: {
+    key: "ai_assistant",
+    label: "AI Business Assistant",
+    group: "ai",
+    description: "AI chatbot for sales, stock, khata, and expense insights"
   }
 };
 
@@ -86,7 +92,8 @@ export const PLAN_FEATURE_TEMPLATES = {
     "gst_invoices",
     "order_void",
     "order_history",
-    "notifications"
+    "notifications",
+    "ai_assistant"
   ]
 };
 

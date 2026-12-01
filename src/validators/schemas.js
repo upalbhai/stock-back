@@ -399,3 +399,27 @@ export const blogUpdateSchema = blogCreateSchema.partial().passthrough();
 export const blogPublishSchema = z.object({
   status: z.enum(["published", "draft", "archived"])
 }).passthrough();
+
+export const aiChatSchema = z.object({
+  message: z.string().trim().min(1, "Message is required").max(1000, "Message must be 1000 characters or fewer"),
+  threadId: z.string().trim().regex(/^[0-9a-fA-F]{24}$/, "Invalid thread ID").optional().nullable(),
+  history: z.array(
+    z.object({
+      role: z.enum(["user", "assistant"]),
+      content: z.string().max(4000)
+    })
+  ).max(20).optional()
+});
+
+export const serverCleanupSchema = z.object({
+  action: z.enum([
+    "clear_redis_cache",
+    "clear_app_caches",
+    "purge_expired_auth",
+    "purge_old_notifications",
+    "purge_old_audit_logs",
+    "cleanup_orphan_uploads",
+    "cleanup_docker_unused",
+    "optimize_all_safe"
+  ])
+});

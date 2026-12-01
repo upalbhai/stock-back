@@ -66,7 +66,8 @@ import {
 import { requireAuth, requireSuperAdmin } from "../middlewares/auth.js";
 import { validate } from "../middlewares/validate.js";
 import { rateLimit } from "../middlewares/rateLimiter/index.js";
-import { adminImpersonateSchema, adminPlanSchema, adminStatusSchema, idParamSchema, blogCreateSchema, blogUpdateSchema, changePasswordSchema } from "../validators/schemas.js";
+import { adminImpersonateSchema, adminPlanSchema, adminStatusSchema, idParamSchema, blogCreateSchema, blogUpdateSchema, changePasswordSchema, serverCleanupSchema } from "../validators/schemas.js";
+import { getServerStatus, triggerServerCleanup } from "../controllers/admin/serverController.js";
 import { requireBlogPermission } from "../middlewares/blogPermission.js";
 import {
   getAdminBlogs,
@@ -167,5 +168,9 @@ adminRouter.put("/agents/:agentId/approve", rateLimit("admin"), approveAgent);
 // Agent Payout Requests
 adminRouter.get("/payout-requests", rateLimit("admin"), getPayoutRequests);
 adminRouter.post("/payout-requests/:id/process", rateLimit("admin"), processPayoutRequest);
+
+// Server Diagnostics & Project-Scoped Cleanup (Full Superadmin only)
+adminRouter.get("/server/status", rateLimit("admin"), getServerStatus);
+adminRouter.post("/server/cleanup", rateLimit("admin"), validate(serverCleanupSchema), triggerServerCleanup);
 
 export { adminRouter };

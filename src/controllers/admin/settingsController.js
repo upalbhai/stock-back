@@ -4,6 +4,7 @@ import { SystemSetting } from "../../models/SystemSetting.js";
 import { AuditLog } from "../../models/AuditLog.js";
 import { clearMaintenanceCache } from "../../middlewares/auth.js";
 import { invalidateConfigCache } from "../../services/configService.js";
+import { invalidateAiCaches } from "../../services/ai/index.js";
 import { sendEmail } from "../../utils/mailer.js";
 
 function maskSecret(val) {
@@ -56,6 +57,12 @@ async function getSettings(req, res, next) {
       safeSettings.razorpayConfig.webhookSecret = maskSecret(rawWebhookSecret);
     }
 
+    if (safeSettings.aiConfig) {
+      const rawAiKey = safeSettings.aiConfig.apiKey;
+      safeSettings.aiConfig.hasApiKey = Boolean(rawAiKey && rawAiKey.trim().length > 0);
+      safeSettings.aiConfig.apiKey = maskSecret(rawAiKey);
+    }
+
     return successResponse({ res, data: { settings: safeSettings } });
   } catch (error) {
     return next(error);
@@ -71,7 +78,8 @@ async function updateSettings(req, res, next) {
       globalAnnouncement,
       bankDetails,
       emailConfig,
-      razorpayConfig
+      razorpayConfig,
+      aiConfig
     } = req.body;
 
     let settings = await SystemSetting.findOne();
@@ -148,10 +156,32 @@ async function updateSettings(req, res, next) {
         settings.razorpayConfig.webhookSecret = razorpayConfig.webhookSecret.trim();
       }
     }
+
+    // Update AI (Gemini / LangChain) Configuration
+    if (aiConfig && typeof aiConfig === "object") {
+      if (!settings.aiConfig) settings.aiConfig = {};
+      if (aiConfig.enabled !== undefined) {
+        settings.aiConfig.enabled = Boolean(aiConfig.enabled);
+      }
+      if (aiConfig.provider !== undefined) {
+        settings.aiConfig.provider = String(aiConfig.provider).toUpperCase();
+      }
+      if (aiConfig.model !== undefined && typeof aiConfig.model === "string" && aiConfig.model.trim()) {
+        settings.aiConfig.model = aiConfig.model.trim();
+      }
+      if (
+        typeof aiConfig.apiKey === "string" &&
+        aiConfig.apiKey.trim().length > 0 &&
+        !aiConfig.apiKey.includes("••")
+      ) {
+        settings.aiConfig.apiKey = aiConfig.apiKey.trim();
+      }
+    }
     
     await settings.save();
     clearMaintenanceCache();
     invalidateConfigCache();
+    invalidateAiCaches();
 
     await AuditLog.create({
       actorId: req.user?.userId,
@@ -198,6 +228,10 @@ async function updateSettings(req, res, next) {
       safeSettings.razorpayConfig.keySecret = maskSecret(settings.razorpayConfig?.keySecret);
       safeSettings.razorpayConfig.hasWebhookSecret = Boolean(settings.razorpayConfig?.webhookSecret);
       safeSettings.razorpayConfig.webhookSecret = maskSecret(settings.razorpayConfig?.webhookSecret);
+    }
+    if (safeSettings.aiConfig) {
+      safeSettings.aiConfig.hasApiKey = Boolean(settings.aiConfig?.apiKey);
+      safeSettings.aiConfig.apiKey = maskSecret(settings.aiConfig?.apiKey);
     }
 
     return successResponse({ res, data: { settings: safeSettings }, message: "Settings updated successfully" });

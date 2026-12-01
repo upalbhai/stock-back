@@ -71,6 +71,9 @@ export const ENDPOINT_CONFIGS = {
   // ── Payments ─────────────────────────────────────────────
   payments:       { capacity: 30,  refillRate: 5,  refillIntervalMs: 1_000,   keyStrategy: "authenticated" },
 
+  // ── AI Assistant ─────────────────────────────────────────
+  aiChat:         { capacity: 15,  refillRate: 1,  refillIntervalMs: 10_000,  keyStrategy: "authenticated" },
+
   // ── Sessions ─────────────────────────────────────────────
   sessions:       { capacity: 30,  refillRate: 5,  refillIntervalMs: 1_000,   keyStrategy: "authenticated" },
 

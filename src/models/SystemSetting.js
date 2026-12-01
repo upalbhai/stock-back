@@ -36,6 +36,12 @@ const systemSettingSchema = new mongoose.Schema(
       keySecret: { type: String, default: "" },
       webhookSecret: { type: String, default: "" }
     },
+    aiConfig: {
+      enabled: { type: Boolean, default: true },
+      provider: { type: String, enum: ["GEMINI"], default: "GEMINI" },
+      apiKey: { type: String, default: "" },
+      model: { type: String, default: "gemini-2.5-flash" }
+    },
   },
   { timestamps: true }
 );

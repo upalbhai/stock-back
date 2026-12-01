@@ -33,6 +33,7 @@ import { requireActiveSubscription } from "./middlewares/subscription.js";
 import { requireAuth } from "./middlewares/auth.js";
 import { loadBusinessContext } from "./middlewares/feature.js";
 import { notificationRouter } from "./routes/notifications.js";
+import { aiRouter } from "./routes/ai.js";
 function isAllowedOrigin(origin) {
   if (!origin) return true;
   if (corsOrigins.includes(origin)) return true;
@@ -103,6 +104,7 @@ function createApp() {
   app.use("/api/audit-logs", ...withSub, auditRouter);
   app.use("/api/print", ...withSub, printRouter);
   app.use("/api/notifications", ...withSub, notificationRouter);
+  app.use("/api/ai", ...withSub, aiRouter);
 
   app.use(errorHandler);
   return app;
