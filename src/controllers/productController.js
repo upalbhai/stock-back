@@ -9,6 +9,7 @@ import { assertCanAddProduct } from "../utils/planLimits.js";
 import { withTransaction } from "../utils/transaction.js";
 import { emitToBusiness } from "../utils/socketEmitter.js";
 import mongoose from "mongoose";
+import { paginationSkip, sanitizeLimit, sanitizePage } from "../utils/pagination.js";
 
 async function validatePackagingUnits(businessId, packagingUnits) {
   if (!packagingUnits?.length) return [];
@@ -54,7 +55,8 @@ async function listProducts(req, res, next) {
   try {
     const { businessId } = req.user;
     const { outletId, categoryId, brandId, search, scan, includeInactive, page = 1, limit = 50, cursor } = req.query;
-    const numLimit = Math.min(Number(limit) || 50, 200);
+    const numPage = sanitizePage(page, 1);
+    const numLimit = sanitizeLimit(limit, 50, 200);
     const bizOid = new mongoose.Types.ObjectId(businessId);
 
     // ── Build product-level match conditions ───────────────────────
@@ -359,7 +361,7 @@ async function listProducts(req, res, next) {
 
     } else {
       // ── PAGE-BASED PAGINATION ────────────────────────────────────
-      const skip = (Number(page) - 1) * numLimit;
+      const skip = paginationSkip(numPage, numLimit);
       let results, total;
 
       if (hasProductFilter) {
@@ -529,7 +531,7 @@ async function listProducts(req, res, next) {
 
       meta = {
         pagination: {
-          page: Number(page),
+          page: numPage,
           limit: numLimit,
           total,
           totalPages: Math.ceil(total / numLimit)
@@ -721,8 +723,9 @@ async function getGlobalProducts(req, res, next) {
     const { businessId } = req.user;
         const { outletId, search, categoryId, brandId, page = 1, limit = 50 } = req.query;
 
-    const numLimit = Number(limit);
-    const numPage = Number(page);
+    const numLimit = sanitizeLimit(limit, 50, 200);
+    const numPage = sanitizePage(page, 1);
+    const skip = paginationSkip(numPage, numLimit);
 
     const productMatch = { 
       businessId: new mongoose.Types.ObjectId(businessId), 
@@ -750,7 +753,7 @@ async function getGlobalProducts(req, res, next) {
         Product.countDocuments(productMatch),
         Product.find(productMatch)
           .populate({ path: "categoryId", select: "name icon color parentId" }).populate({ path: "brandId", select: "name logo slug" })
-          .skip((numPage - 1) * numLimit)
+          .skip(skip)
           .limit(numLimit)
           .lean()
       ]);
@@ -785,7 +788,7 @@ async function getGlobalProducts(req, res, next) {
         $facet: {
           metadata: [{ $count: "total" }],
           data: [
-            { $skip: (numPage - 1) * numLimit },
+            { $skip: skip },
             { $limit: numLimit },
             {
               $lookup: {

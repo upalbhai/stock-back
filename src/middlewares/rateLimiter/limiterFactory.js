@@ -1,4 +1,5 @@
 import { consumeToken } from "./redisBucket.js";
+import { consumeMemoryToken } from "./memoryBucket.js";
 import { generateKey } from "./keyGenerator.js";
 import {
   ENDPOINT_CONFIGS,
@@ -24,11 +25,25 @@ import { logger } from "../../utils/logger.js";
  *  5. Calls the atomic Lua script via redisBucket
  *  6. Sets response headers
  *  7. Returns 429 or calls next()
- *  8. Fails open if Redis is down
+ *  8. Non-auth routes fail open if Redis is down.
+ *     Auth routes fall back to an in-memory bucket and are never whitelisted.
  */
+
+const AUTH_ENDPOINTS = new Set(["login", "register", "sendOtp", "forgotPassword", "checkEmail"]);
 
 /** @type {import("redis").RedisClientType|null} */
 let _redisClient = null;
+
+function isAuthEndpoint(endpointName) {
+  return AUTH_ENDPOINTS.has(endpointName);
+}
+
+function accountRateKey(endpointName, body) {
+  if (endpointName !== "login" || typeof body?.email !== "string") return null;
+  const email = body.email.trim().toLowerCase();
+  if (!email || email.length > 320) return null;
+  return `rate:login:account:${email}`;
+}
 
 /**
  * Inject the Redis client. Must be called once at startup
@@ -54,20 +69,21 @@ export function rateLimit(endpointName, overrides) {
   const baseConfig = ENDPOINT_CONFIGS[endpointName] || ENDPOINT_CONFIGS.default;
 
   return async function rateLimitMiddleware(req, res, next) {
-    // ── 1. Whitelist check ──────────────────────────────────
-    if (isWhitelisted(req)) {
+    const authEndpoint = isAuthEndpoint(endpointName);
+
+    // Localhost and health checks stay exempt. Login and the other auth
+    // routes do not, so a local or loopback client cannot brute force.
+    if (!authEndpoint && isWhitelisted(req)) {
       return next();
     }
 
-    // ── 2. Redis availability check ─────────────────────────
-    if (!_redisClient || !_redisClient.isReady) {
-      // Fail open — never block users because Redis is down
+    const redisReady = Boolean(_redisClient?.isReady);
+    if (!redisReady && !authEndpoint) {
       logger.warn("Rate limiter: Redis unavailable — allowing request");
       return next();
     }
 
     try {
-      // ── 3. Merge config with optional overrides ───────────
       const config = {
         capacity: overrides?.capacity ?? baseConfig.capacity,
         refillRate: overrides?.refillRate ?? baseConfig.refillRate,
@@ -75,23 +91,32 @@ export function rateLimit(endpointName, overrides) {
         keyStrategy: baseConfig.keyStrategy,
       };
 
-      // ── 4. Apply subscription tier multiplier ─────────────
       const planSlug = req.user?.planSlug ?? null;
       const tier = resolveTier(planSlug);
       const multiplier = TIER_MULTIPLIERS[tier]?.capacityMultiplier ?? 1;
       const scaledCapacity = Math.floor(config.capacity * multiplier);
-
-      // ── 5. Generate Redis key ─────────────────────────────
-      const key = generateKey(req, endpointName, config.keyStrategy);
-
-      // ── 6. Consume token ──────────────────────────────────
-      const result = await consumeToken(_redisClient, key, {
+      const bucketConfig = {
         capacity: scaledCapacity,
         refillRate: config.refillRate,
         refillIntervalMs: config.refillIntervalMs,
-      });
+      };
 
-      // ── 7. Set response headers ───────────────────────────
+      const keys = [generateKey(req, endpointName, config.keyStrategy)];
+      const accountKey = accountRateKey(endpointName, req.body);
+      if (accountKey) keys.push(accountKey);
+
+      let result = { allowed: true, remaining: scaledCapacity, retryAfterMs: 0, limit: scaledCapacity };
+      for (const key of keys) {
+        const current = await consumeBucket(key, bucketConfig, redisReady, authEndpoint);
+        if (!current.allowed) {
+          if (result.allowed || current.retryAfterMs > result.retryAfterMs) {
+            result = current;
+          }
+        } else if (result.allowed && current.remaining < result.remaining) {
+          result = current;
+        }
+      }
+
       setRateLimitHeaders(res, {
         limit: scaledCapacity,
         remaining: result.remaining,
@@ -100,9 +125,9 @@ export function rateLimit(endpointName, overrides) {
         refillIntervalMs: config.refillIntervalMs,
       });
 
-      // ── 8. Allow or deny ──────────────────────────────────
       if (!result.allowed) {
-        const retryAfterSeconds = Math.ceil(result.retryAfterMs / 1000);
+        const retryAfterSeconds = Math.max(1, Math.ceil(result.retryAfterMs / 1000));
+        res.set("Retry-After", String(retryAfterSeconds));
         return res.status(429).json({
           success: false,
           message: "Too many requests.",
@@ -112,9 +137,29 @@ export function rateLimit(endpointName, overrides) {
 
       return next();
     } catch (err) {
-      // Fail open — log and allow
-      logger.error("Rate limiter error — allowing request", err);
-      return next();
+      if (!authEndpoint) {
+        logger.error("Rate limiter error — allowing request", err);
+        return next();
+      }
+      logger.error("Rate limiter error — denying auth request", err);
+      return res.status(429).json({
+        success: false,
+        message: "Too many requests.",
+        retryAfter: 60,
+      });
     }
   };
+}
+
+async function consumeBucket(key, bucketConfig, redisReady, authEndpoint) {
+  if (!redisReady) {
+    return consumeMemoryToken(key, bucketConfig);
+  }
+  try {
+    return await consumeToken(_redisClient, key, bucketConfig);
+  } catch (err) {
+    if (!authEndpoint) throw err;
+    logger.error("Rate limiter redis error — using memory for auth", err);
+    return consumeMemoryToken(key, bucketConfig);
+  }
 }

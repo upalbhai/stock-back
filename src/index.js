@@ -17,7 +17,7 @@ async function start() {
   if (redisClient.isOpen) {
     await initRateLimiter(redisClient);
   } else {
-    logger.info("Rate limiter running in fail-open mode (Redis offline)");
+    logger.info("Redis offline — login and other auth routes stay rate limited in memory");
   }
 
   const app = createApp();

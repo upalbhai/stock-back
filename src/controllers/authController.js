@@ -23,6 +23,15 @@ import { parseDevice } from "../utils/parseDevice.js";
 import { resolveLocation, getCachedLocation } from "../utils/geoip.js";
 import { seedStandardUnits } from "../seeders/standardUnits.js";
 import { withTransaction } from "../utils/transaction.js";
+import {
+  accountLockRetry,
+  clearAccountFailure,
+  memoryLockRetry,
+  obscurePasswordCheck,
+  recordAccountFailure,
+  recordMemoryFailure,
+  sendLocked,
+} from "../services/auth/loginGuard.js";
 
 function slugify(str) {
   return str.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24) || "biz";
@@ -540,13 +549,39 @@ async function loginWithEmail(req, res, next) {
       SystemSetting.findOne().lean()
     ]);
 
-    if (!user) {
+    const lockWait = Math.max(memoryLockRetry(normalizedEmail), accountLockRetry(user));
+    if (lockWait > 0) {
+      return sendLocked(res, lockWait);
+    }
+
+    if (!user || !user.passwordHash) {
+      await obscurePasswordCheck(password);
+      const wait = user
+        ? await recordAccountFailure(user)
+        : recordMemoryFailure(normalizedEmail);
+      if (wait > 0) return sendLocked(res, wait);
       return errorResponse({
         res: res,
         statusCode: 401,
         message: "Invalid email or password"
       });
     }
+
+    const isValid = await bcrypt.compare(password, user.passwordHash);
+    if (!isValid) {
+      const wait = await recordAccountFailure(user);
+      if (wait > 0) return sendLocked(res, wait);
+      return errorResponse({
+        res: res,
+        statusCode: 401,
+        message: "Invalid email or password"
+      });
+    }
+
+    await clearAccountFailure(user, normalizedEmail).catch((err) => {
+      console.warn("Failed to reset login lockout", err.message);
+    });
+
     if (user.status && user.status !== "active") {
       return errorResponse({
         res: res,
@@ -556,13 +591,6 @@ async function loginWithEmail(req, res, next) {
           : "Your account has been suspended. Please contact support."
       });
     }
-    if (!user.passwordHash) {
-      return errorResponse({
-        res: res,
-        statusCode: 401,
-        message: "Password login not set up. Use OTP login instead."
-      });
-    }
 
     const settings = settingsDoc || { maintenanceMode: false };
     if (settings.maintenanceMode && user.role !== "superadmin") {
@@ -570,15 +598,6 @@ async function loginWithEmail(req, res, next) {
         res: res,
         statusCode: 503,
         message: "System is currently under maintenance. Please try again later."
-      });
-    }
-
-    const isValid = await bcrypt.compare(password, user.passwordHash);
-    if (!isValid) {
-      return errorResponse({
-        res: res,
-        statusCode: 401,
-        message: "Invalid email or password"
       });
     }
 
@@ -682,57 +701,39 @@ async function getMe(req, res, next) {
 // ---------- CHECK EMAIL FOR AUTH METHOD ----------
 async function checkEmail(req, res, next) {
   try {
-    return await withTransaction(async (session) => {
-      const { email } = req.body;
-      if (!email) {
-        return errorResponse({
-          res: res,
-          statusCode: 400,
-          message: "Email is required"
-        });
-      }
-      
-      const user = await User.findOne({ email: email.toLowerCase(), isActive: true }).session(session);
-      if (!user) {
-        return errorResponse({
-          res: res,
-          statusCode: 404,
-          message: "No account found with this email"
-        });
-      }
+    const { email } = req.body;
+    if (!email) {
+      return errorResponse({
+        res: res,
+        statusCode: 400,
+        message: "Email is required"
+      });
+    }
 
-      if (!user.emailVerified) {
-        await createAndSendLoginOtp(email, session);
-        return successResponse({
-          res: res,
-          message: "Email not verified. OTP sent to your email.",
+    const user = await User.findOne({ email: email.toLowerCase(), isActive: true })
+      .select("emailVerified passwordHash preferredLoginMethod")
+      .lean();
 
-          data: {
-            method: "otp"
-          }
-        });
-      }
+    const usesPassword = Boolean(
+      user?.emailVerified && user.passwordHash && user.preferredLoginMethod !== "otp"
+    );
 
-      if (user.passwordHash && user.preferredLoginMethod !== "otp") {
-        return successResponse({
-          res: res,
-
-          data: {
-            method: "password"
-          }
-        });
-      }
-
-      // If no password, generate and send OTP automatically
-      await createAndSendLoginOtp(email, session);
-      
+    // Unknown addresses get the same 200 payload as password accounts.
+    if (!user || usesPassword) {
       return successResponse({
         res: res,
-        message: "OTP sent to your email",
+        data: { method: "password" }
+      });
+    }
 
-        data: {
-          method: "otp"
-        }
+    return await withTransaction(async (session) => {
+      await createAndSendLoginOtp(email, session);
+      return successResponse({
+        res: res,
+        message: user.emailVerified
+          ? "OTP sent to your email"
+          : "Email not verified. OTP sent to your email.",
+        data: { method: "otp" }
       });
     });
   } catch (error) {

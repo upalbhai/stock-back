@@ -29,6 +29,7 @@ import { customerRouter } from "./routes/customers.js";
 import { invoiceRouter } from "./routes/invoices.js";
 import { printRouter } from "./routes/print.js";
 import { errorHandler } from "./middlewares/error.js";
+import { sanitizePagination } from "./middlewares/sanitizePagination.js";
 import { requireActiveSubscription } from "./middlewares/subscription.js";
 import { requireAuth } from "./middlewares/auth.js";
 import { loadBusinessContext } from "./middlewares/feature.js";
@@ -63,6 +64,7 @@ function createApp() {
     },
   }));
   app.use(morgan("dev"));
+  app.use(sanitizePagination);
 
   const __filename = fileURLToPath(import.meta.url);
   const __dirname = path.dirname(__filename);

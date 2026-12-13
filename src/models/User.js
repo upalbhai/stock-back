@@ -28,6 +28,8 @@ const userSchema = new Schema(
     lastLoginAt: { type: Date },
     lastLoginIp: { type: String },
     lastLoginDevice: { type: String },
+    failedLoginAttempts: { type: Number, default: 0 },
+    lockUntil: { type: Date, default: null },
     status: {
       type: String,
       enum: ["pending_approval", "active", "suspended"],
