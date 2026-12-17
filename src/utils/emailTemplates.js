@@ -268,3 +268,52 @@ export const getManualPaymentRejectedTemplate = (businessName, amount, currency,
     )
   };
 };
+
+export const getPurchaseOrderEmailTemplate = ({ po, business, outlet, dealer }) => {
+  const currency = business?.currency || "INR";
+  const rows = (po.items || [])
+    .map(
+      (item, idx) => `
+      <tr>
+        <td style="padding: 10px 12px; border-bottom: 1px solid #D9D9E0; font-size: 13px;">${idx + 1}. ${item.name}${item.sku ? ` <span style="color:#6C6C70;">(${item.sku})</span>` : ""}</td>
+        <td style="padding: 10px 12px; border-bottom: 1px solid #D9D9E0; font-size: 13px; text-align: right;">${item.orderedQty} ${item.unit || "pcs"}</td>
+        <td style="padding: 10px 12px; border-bottom: 1px solid #D9D9E0; font-size: 13px; text-align: right;">${currency} ${Number(item.unitCost || 0).toFixed(2)}</td>
+        <td style="padding: 10px 12px; border-bottom: 1px solid #D9D9E0; font-size: 13px; text-align: right; font-weight: 600;">${currency} ${Number(item.lineTotal || 0).toFixed(2)}</td>
+      </tr>`
+    )
+    .join("");
+
+  return {
+    subject: `Purchase Order ${po.poNumber} from ${business?.name || "Shop"}`,
+    html: wrapHtml(
+      `Purchase Order ${po.poNumber}`,
+      `<p style="margin-top: 0;">Hello ${dealer?.contactPerson || dealer?.name || "Dealer"},</p>
+       <p>Please find our purchase order details below from <strong>${business?.name || ""}</strong>${outlet?.name ? ` (${outlet.name})` : ""}.</p>
+       <div style="margin: 16px 0; padding: 12px 16px; background: #F5F5F7; border-radius: 8px; border: 1px solid #D9D9E0; font-size: 13px;">
+         <div><strong>PO Number:</strong> ${po.poNumber}</div>
+         <div><strong>Order Date:</strong> ${new Date(po.orderDate || po.createdAt).toLocaleDateString()}</div>
+         ${po.expectedDeliveryDate ? `<div><strong>Expected Delivery:</strong> ${new Date(po.expectedDeliveryDate).toLocaleDateString()}</div>` : ""}
+         ${outlet?.address ? `<div><strong>Deliver To:</strong> ${outlet.address}</div>` : ""}
+       </div>
+       <table style="width: 100%; border-collapse: collapse; margin: 20px 0; border: 1px solid #D9D9E0;">
+         <thead>
+           <tr style="background: #F5F5F7;">
+             <th style="padding: 10px 12px; text-align: left; font-size: 12px; color: #6C6C70; border-bottom: 1px solid #D9D9E0;">Item</th>
+             <th style="padding: 10px 12px; text-align: right; font-size: 12px; color: #6C6C70; border-bottom: 1px solid #D9D9E0;">Qty</th>
+             <th style="padding: 10px 12px; text-align: right; font-size: 12px; color: #6C6C70; border-bottom: 1px solid #D9D9E0;">Rate</th>
+             <th style="padding: 10px 12px; text-align: right; font-size: 12px; color: #6C6C70; border-bottom: 1px solid #D9D9E0;">Total</th>
+           </tr>
+         </thead>
+         <tbody>${rows}</tbody>
+       </table>
+       <div style="text-align: right; font-size: 14px; margin-bottom: 16px;">
+         ${po.taxTotal > 0 ? `<div>Tax: ${currency} ${Number(po.taxTotal).toFixed(2)}</div>` : ""}
+         ${po.shippingCharge > 0 ? `<div>Shipping: ${currency} ${Number(po.shippingCharge).toFixed(2)}</div>` : ""}
+         ${po.discount > 0 ? `<div>Discount: -${currency} ${Number(po.discount).toFixed(2)}</div>` : ""}
+         <div style="font-size: 16px; font-weight: 700; margin-top: 6px;">Grand Total: ${currency} ${Number(po.total || 0).toFixed(2)}</div>
+       </div>
+       ${po.notes ? `<p style="font-size: 13px; color: #6C6C70;"><strong>Notes:</strong> ${po.notes}</p>` : ""}
+       <p style="margin-bottom: 0;">Please confirm availability and dispatch schedule.</p>`
+    )
+  };
+};

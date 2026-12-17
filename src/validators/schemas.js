@@ -423,3 +423,84 @@ export const serverCleanupSchema = z.object({
     "optimize_all_safe"
   ])
 });
+
+// ── Dealers & Purchase Orders ──────────────────────────────
+export const dealerCreateSchema = z.object({
+  outletId: z.string().trim().optional().nullable(),
+  name: z.string().trim().min(2, "Dealer name is required"),
+  contactPerson: z.string().trim().optional(),
+  phone: phoneSchema.optional().or(z.literal("")),
+  whatsapp: phoneSchema.optional().or(z.literal("")),
+  email: emailSchema.optional().or(z.literal("")),
+  gstin: z.string().trim().optional().or(z.literal("")),
+  address: z.string().trim().optional(),
+  paymentTermsDays: z.number().int().min(0).optional(),
+  openingBalance: z.number().min(0).optional(),
+  notes: z.string().trim().optional(),
+  note: z.string().trim().optional()
+}).passthrough();
+
+export const dealerUpdateSchema = dealerCreateSchema.extend({
+  isActive: z.boolean().optional()
+}).partial().passthrough();
+
+export const dealerPaymentSchema = z.object({
+  amount: z.number().positive("Payment amount must be positive"),
+  paymentMethod: z.enum(["cash", "upi", "bank_transfer", "cheque", "card", "other"]).default("cash"),
+  referenceNumber: z.string().trim().optional(),
+  purchaseOrderId: z.string().trim().optional().nullable(),
+  outletId: z.string().trim().optional().nullable(),
+  note: z.string().trim().optional()
+}).passthrough();
+
+const poItemInputSchema = z.object({
+  productId: z.string().trim().min(1, "Product is required"),
+  orderedQty: z.number().positive("Ordered quantity must be positive"),
+  unit: z.string().trim().optional(),
+  packagingUnitId: z.string().trim().optional().nullable(),
+  conversionFactor: z.number().min(1).optional(),
+  baseUnit: z.string().trim().optional(),
+  unitCost: z.number().min(0, "Unit cost cannot be negative"),
+  taxRate: z.number().min(0).max(100).optional(),
+  notes: z.string().trim().optional()
+});
+
+export const purchaseOrderCreateSchema = z.object({
+  outletId: z.string().trim().min(1, "Outlet is required"),
+  dealerId: z.string().trim().min(1, "Dealer is required"),
+  status: z.enum(["draft", "sent"]).optional(),
+  orderDate: z.string().optional(),
+  expectedDeliveryDate: z.string().optional().nullable(),
+  discount: z.number().min(0).optional(),
+  shippingCharge: z.number().min(0).optional(),
+  notes: z.string().trim().optional(),
+  items: z.array(poItemInputSchema).min(1, "At least one product item is required")
+}).passthrough();
+
+export const purchaseOrderUpdateSchema = purchaseOrderCreateSchema.partial().passthrough();
+
+export const purchaseOrderReceiveSchema = z.object({
+  dealerInvoiceNumber: z.string().trim().optional(),
+  note: z.string().trim().optional(),
+  paidNow: z.number().min(0).optional(),
+  paymentMethod: z.enum(["cash", "upi", "bank_transfer", "cheque", "card", "other"]).optional(),
+  referenceNumber: z.string().trim().optional(),
+  items: z.array(z.object({
+    productId: z.string().trim().min(1, "Product is required"),
+    qtyReceived: z.number().positive("Received quantity must be positive"),
+    unitCost: z.number().min(0).optional(),
+    updateProductCost: z.boolean().optional()
+  })).min(1, "At least one item must be received")
+}).passthrough();
+
+export const purchaseOrderSendEmailSchema = z.object({
+  email: emailSchema.optional()
+}).passthrough();
+
+export const purchaseOrderMarkSentSchema = z.object({
+  via: z.enum(["email", "whatsapp", "print", "manual"]).default("manual")
+}).passthrough();
+
+export const purchaseOrderCancelSchema = z.object({
+  reason: z.string().trim().min(2, "Cancellation reason is required").optional()
+}).passthrough();

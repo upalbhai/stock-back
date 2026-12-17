@@ -26,6 +26,8 @@ import { planRouter } from "./routes/plans.js";
 import { paymentRouter } from "./routes/payments.js";
 import { featureRouter } from "./routes/features.js";
 import { customerRouter } from "./routes/customers.js";
+import { dealerRouter } from "./routes/dealers.js";
+import { purchaseOrderRouter } from "./routes/purchaseOrders.js";
 import { invoiceRouter } from "./routes/invoices.js";
 import { printRouter } from "./routes/print.js";
 import { errorHandler } from "./middlewares/error.js";
@@ -98,6 +100,8 @@ function createApp() {
   app.use("/api/stock", ...withSub, stockRouter);
   app.use("/api/orders", ...withSub, orderRouter);
   app.use("/api/customers", ...withSub, customerRouter);
+  app.use("/api/dealers", ...withSub, dealerRouter);
+  app.use("/api/purchase-orders", ...withSub, purchaseOrderRouter);
   app.use("/api/invoices", ...withSub, invoiceRouter);
   app.use("/api/reports", ...withSub, reportRouter);
   app.use("/api/expenses", ...withSub, expenseRouter);

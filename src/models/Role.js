@@ -24,7 +24,9 @@ const MODULES = [
   "subscriptions",
   "plans",
   "payments",
-  "agents"
+  "agents",
+  "dealers",
+  "purchase_orders"
 ];
 const ACTIONS = [
   "create",
@@ -39,7 +41,8 @@ const ACTIONS = [
   "void",
   "collect",
   "publish",
-  "unpublish"
+  "unpublish",
+  "receive"
 ];
 const ADMIN_MODULES = [
   "dashboard",

@@ -46,6 +46,8 @@ export const ENDPOINT_CONFIGS = {
   unitCrud:       { capacity: 60,  refillRate: 15, refillIntervalMs: 1_000,   keyStrategy: "authenticated" },
   outletCrud:     { capacity: 60,  refillRate: 15, refillIntervalMs: 1_000,   keyStrategy: "authenticated" },
   customerCrud:   { capacity: 60,  refillRate: 15, refillIntervalMs: 1_000,   keyStrategy: "authenticated" },
+  dealerCrud:     { capacity: 60,  refillRate: 15, refillIntervalMs: 1_000,   keyStrategy: "authenticated" },
+  purchaseOrderCrud: { capacity: 60, refillRate: 15, refillIntervalMs: 1_000, keyStrategy: "authenticated" },
   expenseCrud:    { capacity: 60,  refillRate: 15, refillIntervalMs: 1_000,   keyStrategy: "authenticated" },
   userCrud:       { capacity: 60,  refillRate: 15, refillIntervalMs: 1_000,   keyStrategy: "authenticated" },
   roleCrud:       { capacity: 60,  refillRate: 15, refillIntervalMs: 1_000,   keyStrategy: "authenticated" },

@@ -5,7 +5,8 @@ const notificationSchema = new Schema({
   recipientId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
   type:        { type: String, enum: [
     "order_created", "order_voided", "order_refunded", "low_stock",
-    "payment_received", "staff_invited", "chat_message", "system"
+    "payment_received", "staff_invited", "chat_message", "system",
+    "po_created", "po_received"
   ], required: true },
   title:       { type: String, required: true },
   body:        { type: String },

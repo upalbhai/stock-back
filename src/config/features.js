@@ -66,6 +66,18 @@ export const FEATURES = {
     label: "AI Business Assistant",
     group: "ai",
     description: "AI chatbot for sales, stock, khata, and expense insights"
+  },
+  purchase_orders: {
+    key: "purchase_orders",
+    label: "Dealers & Purchase Orders",
+    group: "inventory",
+    description: "Dealer directory, purchase orders, stock receiving, and dealer ledger"
+  },
+  po_pricing: {
+    key: "po_pricing",
+    label: "Purchase Order Pricing",
+    group: "inventory",
+    description: "Show unit costs, taxes, totals, and payments on purchase orders"
   }
 };
 
@@ -80,7 +92,8 @@ export const PLAN_FEATURE_TEMPLATES = {
     "gst_invoices",
     "order_void",
     "order_history",
-    "notifications"
+    "notifications",
+    "purchase_orders"
   ],
   hybrid: [
     "retail_billing",
@@ -93,7 +106,8 @@ export const PLAN_FEATURE_TEMPLATES = {
     "order_void",
     "order_history",
     "notifications",
-    "ai_assistant"
+    "ai_assistant",
+    "purchase_orders"
   ]
 };
 

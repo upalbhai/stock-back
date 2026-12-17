@@ -15,7 +15,8 @@ import {
   getNewDeviceLoginTemplate,
   getAgentWelcomeLinkTemplate,
   getManualPaymentInvoiceTemplate,
-  getManualPaymentRejectedTemplate
+  getManualPaymentRejectedTemplate,
+  getPurchaseOrderEmailTemplate
 } from "./emailTemplates.js";
 
 const ZEPTOMAIL_ENDPOINTS = Object.freeze({
@@ -364,6 +365,12 @@ export async function sendManualPaymentRejected(email, businessName, amount, cur
   return sendEmail({ to: email, subject, html, templateName: "MANUAL_PAYMENT_REJECTED" });
 }
 
+export async function sendPurchaseOrderEmail(toEmail, { po, business, outlet, dealer }) {
+  if (!toEmail) return;
+  const { subject, html } = getPurchaseOrderEmailTemplate({ po, business, outlet, dealer });
+  return sendEmail({ to: toEmail, subject, html, templateName: "PURCHASE_ORDER" });
+}
+
 export default {
   sendEmail,
   sendOtpEmail,
@@ -380,5 +387,6 @@ export default {
   sendNewDeviceLoginEmail,
   sendAgentWelcomeLink,
   sendManualPaymentInvoice,
-  sendManualPaymentRejected
+  sendManualPaymentRejected,
+  sendPurchaseOrderEmail
 };

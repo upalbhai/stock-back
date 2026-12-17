@@ -35,7 +35,7 @@ const stockEntrySchema = new Schema(
     referenceId: { type: Schema.Types.ObjectId },
     // orderId or transferId
     referenceType: { type: String },
-    // "Order" | "StockTransfer"
+    // "Order" | "StockTransfer" | "PurchaseOrder"
     createdBy: { type: Schema.Types.ObjectId, ref: "User" }
   },
   { timestamps: true }
